@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { Mail, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
@@ -12,6 +13,8 @@ import type { LoginFormData } from "@/types/auth";
 export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [serverError, setServerError] = useState("");
+  const router = useRouter();
 
   const {
     register,
@@ -23,15 +26,22 @@ export default function LoginForm() {
 
   const onSubmit = async (data: LoginFormData) => {
     setIsSubmitting(true);
-    // TODO: connect to FastAPI auth endpoint
-    console.log("Login:", data);
-    await new Promise((r) => setTimeout(r, 1000));
-    setIsSubmitting(false);
+    setServerError("");
+    try {
+      const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Unable to sign in.");
+      router.replace("/dashboard");
+      router.refresh();
+    } catch (error) {
+      setServerError(error instanceof Error ? error.message : "Unable to sign in.");
+    } finally { setIsSubmitting(false); }
   };
 
   return (
     <Card className="p-4 xs:p-5 sm:p-6 md:p-8">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 sm:space-y-5">
+        {serverError && <div role="alert" className="rounded-xl border border-danger/20 bg-red-50 px-4 py-3 text-sm text-danger">{serverError}</div>}
         <Input
           label="Email Address"
           type="email"

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import {
   Mail,
   Lock,
@@ -39,30 +40,40 @@ export default function SignupForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [serverError, setServerError] = useState("");
+  const router = useRouter();
 
   const {
     register,
     handleSubmit,
-    watch,
+    getValues,
+    control,
     setValue,
     formState: { errors },
   } = useForm<SignupFormData>({
     defaultValues: { role: "patient", acceptTerms: false },
   });
 
-  const selectedRole = watch("role");
+  const selectedRole = useWatch({ control, name: "role" });
 
   const onSubmit = async (data: SignupFormData) => {
     setIsSubmitting(true);
-    // TODO: connect to FastAPI auth endpoint
-    console.log("Signup:", data);
-    await new Promise((r) => setTimeout(r, 1000));
-    setIsSubmitting(false);
+    setServerError("");
+    try {
+      const response = await fetch("/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Unable to create your account.");
+      router.replace("/dashboard");
+      router.refresh();
+    } catch (error) {
+      setServerError(error instanceof Error ? error.message : "Unable to create your account.");
+    } finally { setIsSubmitting(false); }
   };
 
   return (
     <Card className="p-6 sm:p-8">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+        {serverError && <div role="alert" className="rounded-xl border border-danger/20 bg-red-50 px-4 py-3 text-sm text-danger">{serverError}</div>}
         {/* Role Selection */}
         <div>
           <label className="mb-2 block text-sm font-medium text-navy">
@@ -193,7 +204,7 @@ export default function SignupForm() {
           {...register("confirmPassword", {
             required: "Please confirm your password",
             validate: (val) =>
-              val === watch("password") || "Passwords do not match",
+              val === getValues("password") || "Passwords do not match",
           })}
         />
 
