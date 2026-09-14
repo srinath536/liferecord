@@ -48,7 +48,108 @@ function DoctorSection({ tab }: { tab: string }) {
 
 function QrScanner({ onScan }: { onScan: (value: string) => void }) { const [open, setOpen] = useState(false); const [message, setMessage] = useState(""); const videoRef = useRef<HTMLVideoElement>(null); useEffect(() => { if (!open) return; const Detector = (window as Window & { BarcodeDetector?: new (options: { formats: string[] }) => { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector; if (!Detector || !navigator.mediaDevices?.getUserMedia) return; let stream: MediaStream | undefined; let timer: ReturnType<typeof setInterval> | undefined; const detector = new Detector({ formats: ["qr_code"] }); void navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).then((media) => { stream = media; if (videoRef.current) { videoRef.current.srcObject = media; void videoRef.current.play(); timer = setInterval(() => { if (!videoRef.current) return; void detector.detect(videoRef.current).then((codes) => { if (codes[0]?.rawValue) { onScan(codes[0].rawValue); setOpen(false); } }); }, 500); } }).catch(() => setMessage("Camera permission was not granted.")); return () => { if (timer) clearInterval(timer); stream?.getTracks().forEach((track) => track.stop()); }; }, [open, onScan]); function toggle() { if (open) { setOpen(false); return; } const Detector = (window as Window & { BarcodeDetector?: unknown }).BarcodeDetector; if (!Detector || !navigator.mediaDevices?.getUserMedia) { setMessage("Camera QR scanning is not supported by this browser. Use a QR scanner that enters the code into the search box."); return; } setMessage(""); setOpen(true); } return <div className="mt-3"><button onClick={toggle} className="rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-primary">{open ? "Close scanner" : "Scan patient QR"}</button>{open && <div className="mt-3 max-w-sm overflow-hidden rounded-xl bg-navy p-2"><video ref={videoRef} className="aspect-square w-full rounded-lg object-cover" muted playsInline/></div>}{message && <p className="mt-2 text-sm text-slate-500">{message}</p>}</div>; }
 
-function DoctorDataPanel({ tab }: { tab: "patients" | "reports" }) { const [items, setItems] = useState<Record<string, string>[]>([]); const [loading, setLoading] = useState(false); async function load() { setLoading(true); const response = await fetch(tab === "patients" ? "/api/doctor/my-patients" : "/api/doctor/reports"); const result = await response.json(); setItems(tab === "patients" ? result.patients || [] : result.reports || []); setLoading(false); } return <section className="rounded-2xl border border-border bg-white p-5 shadow-sm"><button onClick={load} disabled={loading} className="mb-4 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white">{loading ? "Loading..." : `Load ${tab === "patients" ? "patients" : "reports"}`}</button><div className="divide-y divide-border">{items.map((item, index) => <div key={item.id || String(index)} className="py-4"><p className="font-semibold text-navy">{tab === "patients" ? item.name : item.title}</p><p className="mt-1 text-sm text-slate-500">{tab === "patients" ? item.healthId : `${item.patientName || "Patient"} · ${item.date || ""}`}</p></div>)}{!loading && items.length === 0 && <p className="py-4 text-sm text-slate-500">No approved {tab === "patients" ? "patients" : "reports"} loaded yet.</p>}</div></section>; }
+function DoctorDataPanel({ tab }: { tab: "patients" | "reports" }) {
+  const [patients, setPatients] = useState<{ id: string; name: string; healthId: string }[]>([]);
+  const [reports, setReports] = useState<{
+    id: string;
+    fileName: string;
+    type: string;
+    size: number;
+    uploadedAt: string;
+    category?: string;
+    patientName?: string;
+    contentType: string;
+    extractionStatus?: string;
+  }[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [extraction, setExtraction] = useState<{ text: string; entities: Record<string, string[]>; error?: string } | null>(null);
+
+  async function load() {
+    setLoading(true);
+    setMessage("");
+    const response = await fetch(tab === "patients" ? "/api/doctor/my-patients" : "/api/doctor/reports");
+    const result = await response.json();
+    if (!response.ok) {
+      setMessage(result.message || "Unable to load data.");
+      setLoading(false);
+      return;
+    }
+    if (tab === "patients") setPatients(result.patients || []);
+    else setReports(result.reports || []);
+    setLoading(false);
+  }
+
+  async function loadExtraction(reportId: string) {
+    const response = await fetch(`/api/reports/${reportId}/processing`);
+    const result = await response.json();
+    if (!response.ok) { setMessage(result.message || "Unable to load extracted information."); return; }
+    setExtraction({ text: result.extractedText || "", entities: result.extractedEntities || {}, error: result.processingError });
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-white p-5 shadow-sm">
+      <button onClick={load} disabled={loading} className="mb-4 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white">{loading ? "Loading..." : `Load ${tab === "patients" ? "patients" : "reports"}`}</button>
+      {message && <p className="mb-4 text-sm text-danger">{message}</p>}
+
+      {tab === "patients" ? (
+        <div className="divide-y divide-border">
+          {patients.map((item) => (
+            <div key={item.id} className="py-4">
+              <p className="font-semibold text-navy">{item.name}</p>
+              <p className="mt-1 text-sm text-slate-500">{item.healthId}</p>
+            </div>
+          ))}
+          {!loading && patients.length === 0 && <p className="py-4 text-sm text-slate-500">No approved patients loaded yet.</p>}
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          {reports.length === 0 && !loading ? (
+            <p className="py-4 text-sm text-slate-500">No approved patient reports loaded yet. Reports appear only after a patient approves your access request.</p>
+          ) : (
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead className="border-b border-border text-xs uppercase tracking-wide text-slate-400">
+                <tr>
+                  <th className="pb-3 pr-4 font-medium">Patient</th>
+                  <th className="pb-3 pr-4 font-medium">Filename</th>
+                  <th className="pb-3 pr-4 font-medium">Type</th>
+                  <th className="pb-3 pr-4 font-medium">Size</th>
+                  <th className="pb-3 pr-4 font-medium">Uploaded</th>
+                  <th className="pb-3 pr-4 font-medium">Category</th>
+                  <th className="pb-3 pr-4 font-medium">Processing</th>
+                  <th className="pb-3 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {reports.map((report) => (
+                  <tr key={report.id}>
+                    <td className="py-4 pr-4 text-slate-600">{report.patientName || "Patient"}</td>
+                    <td className="py-4 pr-4 font-medium text-navy">{report.fileName}</td>
+                    <td className="py-4 pr-4 text-slate-600">{report.type}</td>
+                    <td className="py-4 pr-4 text-slate-600">{(report.size / 1024 / 1024).toFixed(2)} MB</td>
+                    <td className="py-4 pr-4 text-slate-600">{new Date(report.uploadedAt).toLocaleDateString()}</td>
+                    <td className="py-4 pr-4 text-slate-600">{report.category || "-"}</td>
+                    <td className="py-4 pr-4"><span className="rounded-full bg-primary-muted px-2 py-1 text-xs font-medium text-primary">{report.extractionStatus || "pending"}</span></td>
+                    <td className="py-4">
+                      <div className="flex flex-wrap gap-2">
+                        {(report.contentType === "application/pdf" || report.contentType.startsWith("image/")) && (
+                          <a href={`/api/reports/${report.id}/view`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-primary px-2.5 py-1.5 text-xs font-semibold text-primary">View</a>
+                        )}
+                        <a href={`/api/reports/${report.id}/download`} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-slate-700">Download</a>
+                        {report.extractionStatus === "completed" && <button type="button" onClick={() => loadExtraction(report.id)} className="rounded-lg border border-primary px-2.5 py-1.5 text-xs font-semibold text-primary">Extracted data</button>}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+      {extraction && <section className="mt-5 rounded-2xl border border-primary/20 bg-primary-muted/30 p-5"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold text-navy">Extracted report information</h2><button onClick={() => setExtraction(null)} className="text-sm font-semibold text-primary">Close</button></div><p className="mt-2 text-sm text-slate-600">Informational extraction only. Verify every item against the original report.</p>{extraction.error ? <p className="mt-3 text-sm text-danger">{extraction.error}</p> : <div className="mt-4 grid gap-3 sm:grid-cols-2">{Object.entries(extraction.entities).filter(([, values]) => values.length).map(([label, values]) => <div key={label} className="rounded-xl bg-white p-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-1 text-sm text-navy">{values.join(" · ")}</p></div>)}</div>}</section>}
+    </section>
+  );
+}
 
 function Header({ title, subtitle }: { title: string; subtitle: string }) { return <div className="mb-6"><h1 className="text-2xl font-bold text-navy sm:text-3xl">{title}</h1><p className="mt-1 text-sm text-slate-500 sm:text-base">{subtitle}</p></div>; }
 function SectionTitle({ title, action }: { title: string; action?: string }) { return <div className="flex items-center justify-between gap-4"><h2 className="text-lg font-semibold text-navy">{title}</h2>{action && <button className="shrink-0 text-sm font-semibold text-primary">{action} →</button>}</div>; }

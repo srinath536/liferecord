@@ -71,7 +71,148 @@ function PatientSection({ tab, user, profile, adding, saving, error, onAdd, onSu
   return <><div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div><h1 className="text-2xl font-bold text-navy sm:text-3xl">{item.title}</h1><p className="mt-1 text-slate-500">{item.text}</p></div>{item.kinds && tab !== "reports" && <button onClick={onAdd} className="rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary-dark">{adding ? "Close form" : "Add record"}</button>}</div>{error && <div role="alert" className="mb-5 rounded-xl border border-danger/20 bg-red-50 px-4 py-3 text-sm text-danger">{error}</div>}{adding && item.kinds && <EventForm saving={saving} onSubmit={onSubmit}/>} {tab === "settings" ? <ProfileSettings user={user} profile={profile}/> : tab === "doctors" ? <AccessScreen healthId={profile.healthId}/> : tab === "reports" ? <ReportManager reports={profile.reports}/> : <section className="rounded-2xl border border-border bg-white p-5 shadow-sm sm:p-6">{tab === "medications" && <ListCard title="Current medications" values={profile.currentMedications}/>} {tab === "allergies" && <ListCard title="Known allergies" values={profile.allergies}/>}<h2 className="mt-5 text-lg font-semibold text-navy">Recorded events</h2>{events.length ? <div className="mt-4 divide-y divide-border">{events.map((event) => <div key={event.id} className="py-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold text-navy">{event.title}</p><p className="text-sm text-slate-400">{event.date}</p></div><p className="mt-1 text-sm text-slate-500">{event.provider || "Personal health record"}{event.notes ? ` — ${event.notes}` : ""}</p></div>)}</div> : <p className="mt-4 rounded-xl bg-surface p-5 text-sm text-slate-500">No records here yet. Use “Add record” to add one.</p>}</section>}</>;
 }
 
-function ReportManager({ reports }: { reports: PatientProfile["reports"] }) { const router = useRouter(); const [uploading, setUploading] = useState(false); const [message, setMessage] = useState(""); async function upload(form: FormData) { setUploading(true); setMessage(""); const response = await fetch("/api/patient/reports", { method: "POST", body: form }); const result = await response.json(); setUploading(false); if (!response.ok) { setMessage(result.message || "Unable to upload the report."); return; } setMessage("Report uploaded securely."); router.refresh(); } return <div className="space-y-6"><form action={upload} className="rounded-2xl border border-primary/20 bg-primary-muted/40 p-5"><h2 className="text-lg font-semibold text-navy">Upload a secure medical report</h2><p className="mt-1 text-sm text-slate-600">PDF, image, DOC, or DOCX up to 10 MB. Your file is stored in a private encrypted-access bucket.</p><div className="mt-4 grid gap-4 sm:grid-cols-3"><label className="block"><span className="mb-1.5 block text-sm font-medium text-navy">Report file</span><input name="file" required type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,application/pdf,image/jpeg,image/png" className="block w-full text-sm text-slate-600"/></label><Field label="Hospital / lab" name="provider" placeholder="Optional"/><Field label="Report date" name="reportDate" type="date"/></div><button disabled={uploading} className="mt-5 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-70">{uploading ? "Uploading securely..." : "Upload report"}</button>{message && <p className="mt-3 text-sm text-primary">{message}</p>}</form><section className="rounded-2xl border border-border bg-white p-5 shadow-sm"><h2 className="text-lg font-semibold text-navy">Your uploaded reports</h2><div className="mt-4 divide-y divide-border">{reports.map((report) => <div key={report.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold text-navy">{report.fileName}</p><p className="mt-1 text-sm text-slate-500">{report.provider || "Personal upload"} · {(report.size / 1024 / 1024).toFixed(2)} MB</p></div><a href={`/api/reports/${report.id}/download`} target="_blank" className="rounded-lg border border-primary px-3 py-2 text-center text-sm font-semibold text-primary">Open securely</a></div>)}{reports.length === 0 && <p className="py-4 text-sm text-slate-500">No reports uploaded yet.</p>}</div></section></div>; }
+function ReportManager({ reports: initialReports }: { reports: PatientProfile["reports"] }) {
+  const router = useRouter();
+  const [reports, setReports] = useState(initialReports);
+  const [uploading, setUploading] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [processingId, setProcessingId] = useState<string | null>(null);
+  const [extraction, setExtraction] = useState<{ reportId: string; text: string; entities: Record<string, string[]>; error?: string } | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function refreshReports() {
+    setLoading(true);
+    const response = await fetch("/api/patient/reports");
+    const result = await response.json();
+    setLoading(false);
+    if (response.ok) setReports(result.reports || []);
+  }
+
+  async function upload(form: FormData) {
+    setUploading(true);
+    setMessage("");
+    setError("");
+    const response = await fetch("/api/patient/reports", { method: "POST", body: form });
+    const result = await response.json();
+    setUploading(false);
+    if (!response.ok) {
+      setError(result.message || "Unable to upload the report.");
+      return;
+    }
+    setMessage("Report uploaded securely.");
+    await refreshReports();
+    router.refresh();
+  }
+
+  async function removeReport(reportId: string, fileName: string) {
+    if (!window.confirm(`Delete "${fileName}"? This cannot be undone.`)) return;
+    setDeletingId(reportId);
+    setError("");
+    const response = await fetch(`/api/reports/${reportId}`, { method: "DELETE" });
+    const result = await response.json();
+    setDeletingId(null);
+    if (!response.ok) {
+      setError(result.message || "Unable to delete this report.");
+      return;
+    }
+    setMessage("Report deleted.");
+    await refreshReports();
+    router.refresh();
+  }
+
+  async function processReport(reportId: string) {
+    setProcessingId(reportId);
+    setError("");
+    const response = await fetch(`/api/reports/${reportId}/processing`, { method: "POST" });
+    const result = await response.json();
+    setProcessingId(null);
+    if (!response.ok) { setError(result.message || "Unable to process this report."); return; }
+    setMessage(result.extractionStatus === "completed" ? "Extraction completed. Review the reported information below." : "Extraction failed. You can try again after checking the file.");
+    await refreshReports();
+    router.refresh();
+  }
+
+  async function loadExtraction(reportId: string) {
+    const response = await fetch(`/api/reports/${reportId}/processing`);
+    const result = await response.json();
+    if (!response.ok) { setError(result.message || "Unable to load extracted information."); return; }
+    setExtraction({ reportId, text: result.extractedText || "", entities: result.extractedEntities || {}, error: result.processingError });
+  }
+
+  return (
+    <div className="space-y-6">
+      <form action={upload} className="rounded-2xl border border-primary/20 bg-primary-muted/40 p-5">
+        <h2 className="text-lg font-semibold text-navy">Upload a secure medical report</h2>
+        <p className="mt-1 text-sm text-slate-600">PDF, image, DOC, or DOCX up to 10 MB. Files stay in a private bucket and are never shared via permanent public links.</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="block sm:col-span-2">
+            <span className="mb-1.5 block text-sm font-medium text-navy">Report file</span>
+            <input name="file" required type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,application/pdf,image/jpeg,image/png" className="block w-full text-sm text-slate-600"/>
+          </label>
+          <Field label="Hospital / lab" name="provider" placeholder="Optional"/>
+          <Field label="Report date" name="reportDate" type="date"/>
+          <Field label="Category" name="category" placeholder="e.g. Blood test, MRI"/>
+        </div>
+        <button disabled={uploading} className="mt-5 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-70">{uploading ? "Uploading securely..." : "Upload report"}</button>
+        {message && <p className="mt-3 text-sm text-primary">{message}</p>}
+        {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+      </form>
+
+      <section className="rounded-2xl border border-border bg-white p-5 shadow-sm">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-lg font-semibold text-navy">Your uploaded reports</h2>
+          <button onClick={refreshReports} disabled={loading} className="rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-primary">{loading ? "Refreshing..." : "Refresh list"}</button>
+        </div>
+
+        {reports.length === 0 ? (
+          <p className="py-4 text-sm text-slate-500">No reports uploaded yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="border-b border-border text-xs uppercase tracking-wide text-slate-400">
+                <tr>
+                  <th className="pb-3 pr-4 font-medium">Filename</th>
+                  <th className="pb-3 pr-4 font-medium">Type</th>
+                  <th className="pb-3 pr-4 font-medium">Size</th>
+                  <th className="pb-3 pr-4 font-medium">Uploaded</th>
+                  <th className="pb-3 pr-4 font-medium">Category</th>
+                  <th className="pb-3 pr-4 font-medium">Processing</th>
+                  <th className="pb-3 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {reports.map((report) => (
+                  <tr key={report.id}>
+                    <td className="py-4 pr-4 font-medium text-navy">{report.fileName}</td>
+                    <td className="py-4 pr-4 text-slate-600">{report.type}</td>
+                    <td className="py-4 pr-4 text-slate-600">{(report.size / 1024 / 1024).toFixed(2)} MB</td>
+                    <td className="py-4 pr-4 text-slate-600">{new Date(report.uploadedAt).toLocaleDateString()}</td>
+                    <td className="py-4 pr-4 text-slate-600">{report.category || "—"}</td>
+                    <td className="py-4 pr-4"><span className="rounded-full bg-primary-muted px-2 py-1 text-xs font-medium text-primary">{report.extractionStatus || "pending"}</span></td>
+                    <td className="py-4">
+                      <div className="flex flex-wrap gap-2">
+                        {(report.contentType === "application/pdf" || report.contentType.startsWith("image/")) && (
+                          <a href={`/api/reports/${report.id}/view`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-primary px-2.5 py-1.5 text-xs font-semibold text-primary">View</a>
+                        )}
+                        <a href={`/api/reports/${report.id}/download`} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-slate-700">Download</a>
+                        <button type="button" onClick={() => processReport(report.id)} disabled={processingId === report.id || report.extractionStatus === "processing"} className="rounded-lg border border-primary/30 px-2.5 py-1.5 text-xs font-semibold text-primary disabled:opacity-60">{processingId === report.id || report.extractionStatus === "processing" ? "Processing..." : "Extract"}</button>
+                        {report.extractionStatus === "completed" && <button type="button" onClick={() => loadExtraction(report.id)} className="rounded-lg border border-primary px-2.5 py-1.5 text-xs font-semibold text-primary">Extracted data</button>}
+                        <button type="button" onClick={() => removeReport(report.id, report.fileName)} disabled={deletingId === report.id} className="rounded-lg border border-danger/30 px-2.5 py-1.5 text-xs font-semibold text-danger disabled:opacity-60">{deletingId === report.id ? "Deleting..." : "Delete"}</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {extraction && <section className="rounded-2xl border border-primary/20 bg-primary-muted/30 p-5"><div className="flex items-center justify-between gap-4"><h2 className="text-lg font-semibold text-navy">Extracted report information</h2><button onClick={() => setExtraction(null)} className="text-sm font-semibold text-primary">Close</button></div><p className="mt-2 text-sm text-slate-600">Informational extraction only. Verify against the original report; this is not a diagnosis.</p>{extraction.error ? <p className="mt-4 text-sm text-danger">{extraction.error}</p> : <><div className="mt-4 grid gap-3 sm:grid-cols-2">{Object.entries(extraction.entities).filter(([, values]) => values.length).map(([label, values]) => <div key={label} className="rounded-xl bg-white p-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-1 text-sm text-navy">{values.join(" · ")}</p></div>)}</div><details className="mt-4 rounded-xl bg-white p-3"><summary className="cursor-pointer text-sm font-semibold text-primary">View extracted text</summary><pre className="mt-3 whitespace-pre-wrap font-sans text-sm text-slate-700">{extraction.text || "No text extracted."}</pre></details></>}</section>}
+    </div>
+  );
+}
 
 function ListCard({ title, values }: { title: string; values: string[] }) { return <div><h2 className="text-lg font-semibold text-navy">{title}</h2><div className="mt-3 flex flex-wrap gap-2">{values.length ? values.map((value) => <span key={value} className="rounded-full bg-primary-muted px-3 py-1.5 text-sm text-primary">{value}</span>) : <p className="text-sm text-slate-500">None recorded in your profile.</p>}</div></div>; }
 function AccessScreen({ healthId }: { healthId: string }) { const [requests, setRequests] = useState<{ id: string; doctorName: string; status: string }[]>([]); const [loading, setLoading] = useState(false); async function load() { setLoading(true); const response = await fetch("/api/patient/access-requests"); const result = await response.json(); setRequests(result.requests || []); setLoading(false); } async function respond(requestId: string, action: "approved" | "declined") { await fetch("/api/patient/access-requests", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId, action }) }); await load(); } return <section className="rounded-2xl border border-border bg-white p-6 shadow-sm"><ShieldCheck className="text-primary" size={28}/><h2 className="mt-4 text-lg font-semibold text-navy">You control access</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Give your Health ID <span className="font-semibold text-primary">{healthId}</span> to a doctor. They can locate your record and send you a secure access request. No provider can see your medical details without your approval.</p><button onClick={load} disabled={loading} className="mt-5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white">{loading ? "Loading..." : "Load access requests"}</button><div className="mt-5 divide-y divide-border">{requests.map((request) => <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div><p className="font-semibold text-navy">{request.doctorName}</p><p className="text-sm text-slate-500">Request status: {request.status}</p></div>{request.status === "pending" && <div className="flex gap-2"><button onClick={() => respond(request.id, "declined")} className="rounded-lg border border-border px-3 py-2 text-sm font-semibold text-slate-600">Decline</button><button onClick={() => respond(request.id, "approved")} className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white">Approve</button></div>}</div>)}{!loading && requests.length === 0 && <p className="py-4 text-sm text-slate-500">No access requests loaded yet.</p>}</div></section>; }

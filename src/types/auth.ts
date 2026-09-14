@@ -45,10 +45,16 @@ export interface ReportDocument {
   id: string;
   fileName: string;
   contentType: string;
+  type: string;
   size: number;
   uploadedAt: string;
   provider?: string;
   reportDate?: string;
+  category?: string;
+  ocrStatus?: "pending" | "processing" | "completed" | "failed";
+  extractionStatus?: "pending" | "processing" | "completed" | "failed";
+  processedAt?: string;
+  modelVersion?: string;
 }
 
 export interface SignupFormData {

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:security": "node --test scripts/report-access-security.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1111.0",
