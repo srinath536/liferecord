@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { StoredReport } from "@/lib/reports";
-import { buildHealthSummary, buildIntelligentTimeline } from "@/lib/health-summary";
+import { buildHealthSummary, buildIntelligentTimeline, type HealthProfileInput, type RawHealthEvent } from "@/lib/health-summary";
 
 export async function loadPatientHealthData(db: Db, patientId: string) {
   const [profile, events, reports] = await Promise.all([
@@ -10,7 +10,7 @@ export async function loadPatientHealthData(db: Db, patientId: string) {
   ]);
   const typedReports = reports as StoredReport[];
   return {
-    summary: buildHealthSummary(profile || {}, events, typedReports),
-    timeline: buildIntelligentTimeline(events, typedReports),
+    summary: buildHealthSummary((profile || {}) as HealthProfileInput, events as unknown as RawHealthEvent[], typedReports),
+    timeline: buildIntelligentTimeline(events as unknown as RawHealthEvent[], typedReports),
   };
 }

@@ -27,7 +27,9 @@ export interface StoredReport {
   ocrStatus?: "pending" | "processing" | "completed" | "failed";
   extractionStatus?: "pending" | "processing" | "completed" | "failed";
   extractedText?: string;
-  extractedEntities?: Record<string, string[]>;
+  // Structured, source-grounded clinical facts. Older reports may still hold
+  // the previous string-array shape and are supported by the summary reader.
+  extractedEntities?: Record<string, unknown>;
   processedAt?: Date;
   modelVersion?: string;
   processingError?: string;

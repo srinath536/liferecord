@@ -13,7 +13,8 @@
   --color-warning: #f59e0b;
   --color-danger: #ef4444;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading:
+    var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 html {
@@ -27,6 +28,51 @@ body {
   background-color: #ffffff;
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
+}
+
+.dark body {
+  color: #e2e8f0;
+  background-color: #0b1220;
+}
+
+.dark .bg-surface {
+  background-color: #0b1220 !important;
+}
+.dark .bg-white {
+  background-color: #111c2e !important;
+}
+.dark .bg-primary-muted,
+.dark .bg-primary-muted\/35,
+.dark .bg-primary-muted\/40,
+.dark .bg-primary-muted\/45,
+.dark .bg-primary-muted\/50,
+.dark .bg-primary-muted\/60 {
+  background-color: rgba(19, 140, 140, 0.16) !important;
+}
+.dark .text-navy {
+  color: #f1f5f9 !important;
+}
+.dark .text-slate-700,
+.dark .text-slate-600,
+.dark .text-slate-500,
+.dark .text-slate-400 {
+  color: #b7c4d6 !important;
+}
+.dark .border-border,
+.dark .border-primary\/20,
+.dark .border-primary\/15 {
+  border-color: #2a3a52 !important;
+}
+.dark input,
+.dark select,
+.dark textarea {
+  background-color: #111c2e !important;
+  color: #e2e8f0 !important;
+  border-color: #2a3a52 !important;
+}
+.dark option {
+  background-color: #111c2e;
+  color: #e2e8f0;
 }
 
 h1,

@@ -2,8 +2,8 @@ import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import type { PatientProfile, TimelineEvent } from "@/types/auth";
 import { serializeReport, type StoredReport } from "@/lib/reports";
+import { serializeVitalsFromProfile } from "@/lib/vitals";
 import { generateHealthId } from "@/lib/health-id";
-
 async function ensureHealthId(userId: string, healthId?: string) {
   if (healthId) return healthId;
   const db = (await clientPromise).db(process.env.MONGODB_DB || "liferecord");
@@ -45,6 +45,7 @@ export async function getPatientProfile(userId: string): Promise<PatientProfile>
     medicalConditions: profile?.medicalConditions || [],
     allergies: profile?.allergies || [],
     currentMedications: profile?.currentMedications || [],
+    recentVitals: serializeVitalsFromProfile(profile as Record<string, unknown> | null),
     timeline: events.map((event): TimelineEvent => ({ id: event._id.toString(), kind: event.kind, title: event.title, date: event.date, provider: event.provider, notes: event.notes })),
     reports: reports.map((report) => serializeReport(report as StoredReport)),
   };

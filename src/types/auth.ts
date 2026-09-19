@@ -25,6 +25,17 @@ export interface TimelineEvent {
   notes?: string;
 }
 
+export interface PatientVitals {
+  bloodPressure?: string;
+  pulse?: string;
+  bloodSugar?: string;
+  weight?: string;
+  height?: string;
+  temperature?: string;
+  oxygenSaturation?: string;
+  recordedAt?: string;
+}
+
 export interface PatientProfile {
   healthId: string;
   profileComplete: boolean;
@@ -37,6 +48,7 @@ export interface PatientProfile {
   medicalConditions: string[];
   allergies: string[];
   currentMedications: string[];
+  recentVitals?: PatientVitals;
   timeline: TimelineEvent[];
   reports: ReportDocument[];
 }
