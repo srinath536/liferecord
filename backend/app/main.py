@@ -45,13 +45,20 @@ ENABLE_TRANSFORMER = (
 
 # Allow an explicit Tesseract path through environment variables.
 # This is useful on Windows where Tesseract may not be on PATH.
-TESSERACT_CMD = os.getenv(
-    "TESSERACT_CMD",
-    r"C:\Program Files\Tesseract-OCR\tesseract.exe",
-)
+import shutil
 
-if os.path.exists(TESSERACT_CMD):
+TESSERACT_CMD = os.getenv("TESSERACT_CMD")
+
+if not TESSERACT_CMD:
+    if shutil.which("tesseract"):
+        TESSERACT_CMD = shutil.which("tesseract")
+    elif os.path.exists(r"C:\Program Files\Tesseract-OCR\tesseract.exe"):
+        TESSERACT_CMD = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
+if TESSERACT_CMD:
     pytesseract.pytesseract.tesseract_cmd = TESSERACT_CMD
+
+
 
 
 _spacy_model: Any | None = None
