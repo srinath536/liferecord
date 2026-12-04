@@ -1,36 +1,135 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LifeRecord — AI-Powered Healthcare Management Platform
+
+LifeRecord is a digital healthcare management platform designed to simplify medical record management, improve accessibility to health information, and streamline the handling of medical documents.
+
+The platform combines secure authentication, structured health records, document processing, and intelligent information extraction to provide a centralized environment for managing healthcare information.
+
+**Live Application:** https://liferecord-production.vercel.app/
+
+## Features
+
+- **Digital Health Records:** Centralized management of patient medical information and healthcare documents.
+- **Secure Authentication:** JWT-based authentication using HTTP-only sessions.
+- **Role-Based Access Control:** Access management based on user roles and permissions.
+- **Document Processing:** OCR-based extraction of information from uploaded medical documents using Tesseract.
+- **Intelligent Information Extraction:** NLP-based processing to identify relevant information from medical documents.
+- **Backend API:** RESTful APIs for communication between the frontend and backend services.
+- **Database Management:** MongoDB-backed storage for application and healthcare records.
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | Next.js, TypeScript |
+| Backend | Python, FastAPI |
+| Database | MongoDB |
+| Authentication | JWT, HTTP-only cookies |
+| OCR | Tesseract |
+| NLP | spaCy, Transformers |
+| Deployment | Vercel |
+
+## Architecture
+
+```text
+             User
+               |
+               v
+       Next.js Frontend
+               |
+               v
+         FastAPI Backend
+          /          \
+         v            v
+    MongoDB       Document
+                  Processing
+                     |
+                OCR + NLP
+                     |
+                     v
+             Extracted Information
+```
 
 ## Getting Started
 
-First, run the development server:
+### Prerequisites
+
+- Node.js and npm
+- Python 3.10+
+- MongoDB
+- Tesseract OCR
+
+### Clone the repository
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/srinath536/liferecord.git
+cd liferecord
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Frontend Setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The frontend will be available at:
 
-## Learn More
+```text
+http://localhost:3000
+```
 
-To learn more about Next.js, take a look at the following resources:
+### Backend Setup
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Navigate to the backend directory:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+cd backend
+```
 
-## Deploy on Vercel
+Create and activate a virtual environment:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+python -m venv venv
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# Windows
+venv\Scripts\activate
+
+# Linux / macOS
+source venv/bin/activate
+```
+
+Install the dependencies and configure the required environment variables using the provided `.env.example` file.
+
+Start the FastAPI application using the backend entry point.
+
+## Project Structure
+
+```text
+liferecord/
+├── api/
+├── backend/
+├── public/
+├── scripts/
+├── src/
+├── .env.example
+└── package.json
+```
+
+## Project Objective
+
+LifeRecord explores how secure backend architecture, document intelligence, and modern web technologies can be combined to improve healthcare information management.
+
+## Future Scope
+
+- Enhanced medical document classification
+- Improved healthcare data interoperability
+- Advanced information extraction
+- Additional healthcare workflow integrations
+
+## Disclaimer
+
+LifeRecord is a software project for healthcare information management and is not intended to replace professional medical diagnosis or clinical decision-making.
+
+## License
+
+See the repository for licensing information.
